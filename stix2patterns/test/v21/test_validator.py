@@ -58,6 +58,19 @@ FAIL_CASES = [
      "START t'2016-06-01T01:30:00.123Z' STOP t'2016-06-01T02:20:00.123Z' "
      "START t'2016-06-01T01:30:00.123Z' STOP t'2016-06-01T02:20:00.123Z'",
         "FAIL: Duplicate qualifier type encountered: STARTSTOP"),
+    # Two same-category qualifiers directly on a parenthesized group are a
+    # duplicate on the group observation unit (this case used to be missed).
+    ("([win-registry-key:key = 'hkey_local_machine\\\\foo\\\\bar']) "
+     "WITHIN 5 SECONDS WITHIN 6 SECONDS",
+        "FAIL: Duplicate qualifier type encountered: WITHIN"),
+    # Multiple duplicate spots in one rule are all reported; errors[0] is
+    # still the first finding and keeps the historical wording prefix.
+    ("[file:name = 'a'] WITHIN 5 SECONDS WITHIN 6 SECONDS AND "
+     "[file:name = 'b'] REPEATS 2 TIMES REPEATS 3 TIMES",
+        "FAIL: Duplicate qualifier type encountered: WITHIN"),
+    # Three qualifiers of one category on a single unit yield two findings.
+    ("[file:name = 'a'] WITHIN 1 SECONDS WITHIN 2 SECONDS WITHIN 3 SECONDS",
+        "FAIL: Duplicate qualifier type encountered: WITHIN"),
     # TODO: add more failing test cases.
 ]
 
@@ -146,8 +159,16 @@ PASS_CASES = [
     "[foo:bar=1] REPEATS 9 TIMES",
     "[network-traffic:start = '2018-04-20T12:36:24.558Z']",
     "( [(network-traffic:dst_port IN(443,6443,8443) AND network-traffic:src_packets != 0) ])",  # Misplaced whitespace
-    "([win-registry-key:key = 'hkey_local_machine\\\\foo\\\\bar']) WITHIN 5 SECONDS WITHIN 6 SECONDS",
+    # Layer-by-layer stacking across a parenthesis boundary expresses a new
+    # time window on the outer group and must keep passing.
     "([win-registry-key:key = 'hkey_local_machine\\\\foo\\\\bar'] REPEATS 2 TIMES) REPEATS 2 TIMES",
+    "([win-registry-key:key = 'hkey_local_machine\\\\foo\\\\bar'] WITHIN 5 SECONDS) WITHIN 6 SECONDS",
+    "(([file:name = 'a'] WITHIN 1 SECONDS) WITHIN 2 SECONDS) WITHIN 3 SECONDS",
+    "([file:name = 'a'] WITHIN 1 SECONDS) REPEATS 2 TIMES",
+    # Different qualifier categories on the same unit are independent.
+    "[file:name = 'a'] REPEATS 2 TIMES WITHIN 3 SECONDS",
+    "[file:name = 'a'] WITHIN 3 SECONDS REPEATS 2 TIMES",
+    "[file:name = 'a'] START t'2016-06-01T01:30:00.123Z' STOP t'2016-06-01T02:20:00.123Z' WITHIN 5 SECONDS",
     "[network-traffic:src_port = 37020 AND user-account:user_id = 'root'] "
     "START t'2016-06-01T01:30:00.123Z' STOP t'2016-06-01T02:20:00.123Z' OR "
     "[ipv4-addr:value = '192.168.122.83'] "

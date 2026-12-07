@@ -50,6 +50,19 @@ FAIL_CASES = [
         "FAIL: Error found at line 1:12. mismatched input 'within' expecting <EOF>"),
     ("[file:hashes.'SHA-256' = 'f00']",  # Malformed hash value
         "FAIL: 'f00' is not a valid SHA-256 hash"),
+    ("[win-registry-key:key = 'hkey_local_machine\\\\foo\\\\bar'] WITHIN 5 SECONDS WITHIN 6 SECONDS",
+        "FAIL: Duplicate qualifier type encountered: WITHIN"),
+    ("([win-registry-key:key = 'hkey_local_machine\\\\foo\\\\bar'] REPEATS 2 TIMES REPEATS 3 TIMES)",
+        "FAIL: Duplicate qualifier type encountered: REPEATS"),
+    ("[win-registry-key:key = 'hkey_local_machine\\\\foo\\\\bar'] "
+     "START t'2016-06-01T01:30:00.123Z' STOP t'2016-06-01T02:20:00.123Z' "
+     "START t'2016-06-01T01:30:00.123Z' STOP t'2016-06-01T02:20:00.123Z'",
+        "FAIL: Duplicate qualifier type encountered: STARTSTOP"),
+    ("([win-registry-key:key = 'hkey_local_machine\\\\foo\\\\bar']) WITHIN 5 SECONDS WITHIN 6 SECONDS",
+        "FAIL: Duplicate qualifier type encountered: WITHIN"),
+    ("[file:name = 'a'] WITHIN 5 SECONDS WITHIN 6 SECONDS AND "
+     "[file:name = 'b'] REPEATS 2 TIMES REPEATS 3 TIMES",
+        "FAIL: Duplicate qualifier type encountered: WITHIN"),
     # TODO: add more failing test cases.
 ]
 
@@ -138,6 +151,13 @@ PASS_CASES = [
     "[foo:bar=1] REPEATS 9 TIMES",
     "[network-traffic:start = '2018-04-20T12:36:24.558Z']",
     "( [(network-traffic:dst_port IN(443,6443,8443) AND network-traffic:src_packets != 0) ])",  # Misplaced whitespace
+    # Layer-by-layer stacking across a parenthesis boundary is a new time
+    # window on the outer group and must keep passing for STIX 2.0 too.
+    "([win-registry-key:key = 'hkey_local_machine\\\\foo\\\\bar'] REPEATS 2 TIMES) REPEATS 2 TIMES",
+    "([win-registry-key:key = 'hkey_local_machine\\\\foo\\\\bar'] WITHIN 5 SECONDS) WITHIN 6 SECONDS",
+    "(([file:name = 'a'] WITHIN 1 SECONDS) WITHIN 2 SECONDS) WITHIN 3 SECONDS",
+    # Different qualifier categories on the same unit are independent.
+    "[file:name = 'a'] REPEATS 2 TIMES WITHIN 3 SECONDS",
     "[file:hashes[*] = '8665c8d477534008b3058b72e2dae8ae']",
 ]
 

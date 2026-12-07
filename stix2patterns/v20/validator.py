@@ -6,6 +6,7 @@ from antlr4 import CommonTokenStream, ParseTreeWalker
 
 from . import object_validator
 from ..exceptions import STIXPatternErrorListener
+from ..qualifier_check import duplicate_qualifier_error_strings
 from .grammars.STIXPatternLexer import STIXPatternLexer
 from .grammars.STIXPatternParser import STIXPatternParser
 from .inspector import InspectionListener
@@ -38,15 +39,22 @@ def run_validator(pattern):
             parser.literalNames[i] = parser.symbolicNames[i]
 
     tree = parser.pattern()
-    inspection_listener = InspectionListener()
 
     # validate observed objects
     if len(parseErrListener.err_strings) == 0:
+        inspection_listener = InspectionListener()
         ParseTreeWalker.DEFAULT.walk(inspection_listener, tree)
         patt_data = inspection_listener.pattern_data()
         obj_validator_results = object_validator.verify_object(patt_data)
 
         if obj_validator_results:
             parseErrListener.err_strings.extend(obj_validator_results)
+
+        # check qualifiers.  Every duplicate on every observation unit is
+        # reported (not just the first one), with the category and the
+        # position of the affected observation segment.
+        qual_errors = duplicate_qualifier_error_strings(tree)
+        if qual_errors:
+            parseErrListener.err_strings[0:0] = qual_errors
 
     return parseErrListener.err_strings

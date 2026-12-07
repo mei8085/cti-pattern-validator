@@ -2,44 +2,28 @@
 Validates a user entered pattern against STIXPattern grammar.
 """
 
-import enum
-
 from antlr4 import CommonTokenStream, ParseTreeWalker
 
 from . import object_validator
 from ..exceptions import STIXPatternErrorListener
+from ..qualifier_check import DuplicateQualifierTypeError, QualType, duplicate_qualifier_error_strings
 from .grammars.STIXPatternLexer import STIXPatternLexer
 from .grammars.STIXPatternListener import STIXPatternListener
 from .grammars.STIXPatternParser import STIXPatternParser
 from .inspector import InspectionListener
 
-QualType = enum.Enum("QualType", "WITHIN REPEATS STARTSTOP")
-
-
-class DuplicateQualifierTypeError(Exception):
-    """
-    Instances represent finding multiple qualifiers of the same type directly
-    applied to an observation expression (i.e. not on some parenthesized group
-    of which the observation expression is a member).
-    """
-    def __init__(self, qual_type):
-        """
-        Initialize this exception instance.
-
-        :param qual_type: The qualifier type which was found to be duplicated.
-            Must be a member of the QualType enum.
-        """
-        message = "Duplicate qualifier type encountered: " + qual_type.name
-
-        super(DuplicateQualifierTypeError, self).__init__(message)
-
-        self.qual_type = qual_type
-
 
 class ValidationListener(STIXPatternListener):
     """
-    Does some pattern validation via a parse tree traversal.
+    Legacy parse-tree listener for duplicate qualifier detection.
+
+    This preserves the original, first-duplicate-only validation entry
+    point for backward compatibility.  The validator itself uses
+    :func:`stix2patterns.qualifier_check.find_duplicate_qualifiers`,
+    which reports every duplicate on every observation unit together
+    with the affected segment's position.
     """
+
     def __init__(self):
         self.__qual_types = None
 
@@ -105,10 +89,11 @@ def run_validator(pattern):
         if obj_validator_results:
             parseErrListener.err_strings.extend(obj_validator_results)
 
-        # check qualifiers
-        try:
-            ParseTreeWalker.DEFAULT.walk(ValidationListener(), tree)
-        except DuplicateQualifierTypeError as e:
-            parseErrListener.err_strings.insert(0, "FAIL: " + e.args[0])
+        # check qualifiers.  Every duplicate on every observation unit is
+        # reported (not just the first one), with the category and the
+        # position of the affected observation segment.
+        qual_errors = duplicate_qualifier_error_strings(tree)
+        if qual_errors:
+            parseErrListener.err_strings[0:0] = qual_errors
 
     return parseErrListener.err_strings
